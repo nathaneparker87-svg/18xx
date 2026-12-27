@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1862 Auto route playtest</title>
+<style>
+  body { font: 1rem/1.5 system-ui,sans-serif; margin: 2rem auto; padding: 0 1rem; max-width: 48rem; color: #25313a; }
+  article { border: 1px solid #a9b9c4; border-radius: .7rem; padding: 1rem; margin: 1rem 0; }
+  h1, h2 { line-height: 1.2; }
+  button { font: inherit; padding: .65rem 1rem; margin: .25rem .25rem .25rem 0; border-radius: .4rem; border: 1px solid #164f63; background: #164f63; color: white; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  #status { min-height: 1.5em; }
+</style>
+<main>
+  <h1>1862 Auto route playtest</h1>
+  <p>Start a fresh local hotseat game at a route-selection step. These existing saved-game positions cover the freight crash, shared express scoring, and mixed fleets. This branch uses the current upstream engine.</p>
+  <article>
+    <h2>1. ENR — three freight trains</h2>
+    <p>Immediately before action 120 in fixture 46925. Check that Auto selects a connected freight chain instead of aborting.</p>
+    <button data-fixture="freight">Open freight test</button>
+  </article>
+  <article>
+    <h2>2. EUR — two express trains</h2>
+    <p>Immediately before action 126 in fixture 46925. The recorded route revenue was £180. Check that paying cities are chosen together.</p>
+    <button data-fixture="express">Open express test</button>
+  </article>
+  <article>
+    <h2>3. E&amp;H — two local trains and one express train</h2>
+    <p>Immediately before action 144 in the bank-end fixture. Recorded route revenue: £280, plus £70 subsidy.</p>
+    <button data-fixture="mixed">Open mixed-fleet test</button>
+  </article>
+  <article>
+    <h2>4. EUR — local, express and two permanent freight trains</h2>
+    <p>Immediately before action 687 in the bank-end fixture. Recorded route revenue: £1,650, plus £80 subsidy. A larger search.</p>
+    <button data-fixture="late">Open late-game test</button>
+  </article>
+  <article>
+    <h2>5. E&amp;H — five trains, all three types</h2>
+    <p>Immediately before action 677 in the bank-end fixture. Recorded route revenue: £2,000, plus £110 subsidy. A stress test.</p>
+    <button data-fixture="stress">Open five-train test</button>
+  </article>
+  <p>Clear any inherited routes using <strong>Clear All</strong>, then press <strong>Auto</strong>. Use the default 30-second path and 10-second selection limits, or record different settings. Check the proposed revenue, subsidy, route legality and whether Submit succeeds. Return here for another fresh position. Saved revenues are comparisons, not required targets; current rules may score the position differently.</p>
+  <p id="status" role="status"></p>
+  <p><a href="/">Return to 18xx</a></p>
+</main>
+<script>
+  const fixtures = {
+    freight: { path: "1862/46925", before: 120, label: "ENR freight chain" },
+    express: { path: "1862/46925", before: 126, label: "EUR two express trains" },
+    mixed: { path: "1862/1862_game_end_bank", before: 144, label: "E&H three-train mixed fleet" },
+    late: { path: "1862/1862_game_end_bank", before: 687, label: "EUR four-train mixed fleet" },
+    stress: { path: "1862/1862_game_end_bank", before: 677, label: "E&H five-train mixed fleet" }
+  };
+  const buttons = document.querySelectorAll("button[data-fixture]");
+  const status = document.getElementById("status");
+  async function startTest(button) {
+    const fixture = fixtures[button.dataset.fixture];
+    buttons.forEach(b => b.disabled = true);
+    status.textContent = "Loading game position…";
+    try {
+      const response = await fetch("/fixtures/" + fixture.path + ".json");
+      if (!response.ok) throw new Error("Could not load the fixture (" + response.status + ").");
+      const data = await response.json();
+      if (!data.actions.some(action => action.id === fixture.before && action.type === "run_routes")) {
+        throw new Error("The expected route action was not found.");
+      }
+      const actions = data.actions.filter(action => action.id < fixture.before);
+      let id;
+      do {
+        const salt = Array.from({ length: 8 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join("");
+        id = "hs_" + salt + "_" + data.id;
+      } while (localStorage.getItem(id));
+      const game = {
+        ...data, id, actions,
+        mode: "hotseat", status: "active", loaded: true,
+        description: "1862 Auto test — " + fixture.label,
+        user: { id: 0, name: "You" }, result: {}, game_end_reason: null, finished_at: null,
+        settings: { ...data.settings, auto_routing: true }
+      };
+      delete game.settings.pin;
+      localStorage.setItem(id, JSON.stringify(game));
+      window.location.assign("/hotseat/" + id);
+    } catch (error) {
+      status.textContent = error.message || String(error);
+      buttons.forEach(b => b.disabled = false);
+    }
+  }
+  buttons.forEach(button => button.addEventListener("click", () => startTest(button)));
+</script>
+</html>
