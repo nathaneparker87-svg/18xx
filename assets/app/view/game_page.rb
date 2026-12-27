@@ -89,6 +89,9 @@ module View
           strict: strict,
           use_engine_v2: use_engine_v2
         )
+        if @game_data['mode'] == :hotseat && @game_data['express_test_baseline'] && @game.respond_to?(:optimize_express_stops?)
+          @game.define_singleton_method(:optimize_express_stops?) { false }
+        end
         LOGGER.debug do
           "Done processing game actions: #{Time.now - @_logger[:process]} seconds"
         end

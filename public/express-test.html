@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Express train autorouter test</title>
+<style>
+  body { font: 1rem/1.5 system-ui,sans-serif; margin: 2rem auto; padding: 0 1rem; max-width: 48rem; color: #25313a; }
+  article { border: 1px solid #a9b9c4; border-radius: .7rem; padding: 1rem; margin: 1rem 0; }
+  h1, h2 { line-height: 1.2; }
+  button { font: inherit; padding: .65rem 1rem; margin: .25rem .25rem .25rem 0; border-radius: .4rem; border: 1px solid #638296; background: #f2f6f8; cursor: pointer; }
+  button[data-mode="optimized"] { background: #164f63; color: white; }
+  button:disabled { opacity: .6; cursor: wait; }
+  #status { min-height: 1.5em; }
+</style>
+<main>
+  <h1>5+5E autorouter test</h1>
+  <p>Open a late-game test position directly in the normal game interface. Each button creates a fresh, local hotseat copy. Both modes start at the same board, with the same trains and tokens.</p>
+  <article>
+    <h2>1861 — SE, phase 8</h2>
+    <p>Immediately before action 740. Recorded express route: ₽660.</p>
+    <button data-fixture="1861" data-mode="baseline">Original scorer</button>
+    <button data-fixture="1861" data-mode="optimized">Optimized scorer</button>
+  </article>
+  <article>
+    <h2>1867 — CNR, phase 8</h2>
+    <p>Immediately before action 627. Recorded express route: $760.</p>
+    <button data-fixture="1867" data-mode="baseline">Original scorer</button>
+    <button data-fixture="1867" data-mode="optimized">Optimized scorer</button>
+  </article>
+  <p>Use the same Auto settings in both modes. Record the time, route revenue and whether submission succeeds. Return here to start a fresh comparison.</p>
+  <p id="status" role="status"></p>
+  <p><a href="/">Return to 18xx</a></p>
+</main>
+<script>
+  const fixtures = {
+    "1861": { path: "1861/bank_breaks_then_final_phase", before: 740 },
+    "1867": { path: "1867/nationalization_cash", before: 627 }
+  };
+  const buttons = document.querySelectorAll("button[data-fixture]");
+  const status = document.getElementById("status");
+
+  async function startTest(button) {
+    const title = button.dataset.fixture;
+    const baseline = button.dataset.mode === "baseline";
+    const fixture = fixtures[title];
+    buttons.forEach(b => b.disabled = true);
+    status.textContent = "Loading game position…";
+    try {
+      const response = await fetch("/fixtures/" + fixture.path + ".json");
+      if (!response.ok) throw new Error("Could not load the fixture (" + response.status + ").");
+      const data = await response.json();
+      if (!data.actions.some(action => action.id === fixture.before && action.type === "run_routes")) {
+        throw new Error("The expected route action was not found.");
+      }
+      const actions = data.actions.filter(action => action.id < fixture.before);
+      let id;
+      do {
+        const salt = Array.from({ length: 8 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join("");
+        id = "hs_" + salt + "_" + data.id;
+      } while (localStorage.getItem(id));
+      const game = {
+        ...data, id, actions,
+        mode: "hotseat",
+        status: "active",
+        loaded: true,
+        description: title + " express test — " + (baseline ? "original scorer" : "optimized scorer"),
+        express_test_baseline: baseline,
+        user: { id: 0, name: "You" },
+        result: {},
+        game_end_reason: null,
+        finished_at: null,
+        settings: { ...data.settings, auto_routing: true }
+      };
+      delete game.settings.pin;
+      localStorage.setItem(id, JSON.stringify(game));
+      window.location.assign("/hotseat/" + id);
+    } catch (error) {
+      status.textContent = error.message || String(error);
+      buttons.forEach(b => b.disabled = false);
+    }
+  }
+  buttons.forEach(button => button.addEventListener("click", () => startTest(button)));
+</script>
+</html>
